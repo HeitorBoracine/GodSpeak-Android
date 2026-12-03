@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "TalkType"
+rootProject.name = "GodSpeak"
 include(":app")

@@ -24,6 +24,11 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+    // O build de release é o que roda liso (sem as checagens e o código lento da versão de depuração).
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

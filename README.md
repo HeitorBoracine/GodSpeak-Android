@@ -1,6 +1,6 @@
-# TalkType
+# GodSpeak
 
-Voice-to-text for Android: a floating mic bubble that types what you say into whatever text field
+Voice-to-text for Android (modified fork based on TalkType): a floating mic bubble that types what you say into whatever text field
 you are in. A personal alternative to Wispr Flow / VoiceInk, built for a Samsung Galaxy S24 Ultra.
 
 ## Features
@@ -24,12 +24,11 @@ The API key is entered in the app and stored only in the app's private storage o
 
 ## Install without building
 
-Download `talktype.apk` from the [latest release](https://github.com/sappermarine/talktype/releases/latest)
-on the phone and open it (Android will ask you to allow installs from your browser). It needs a
+Download `GodSpeak.apk` on the phone and open it (Android will ask you to allow installs from your browser). It needs a
 64-bit Android phone running Android 9 or newer.
 
 Because it was not installed from an app store, Android blocks the accessibility switch at first:
-open Settings > Apps > TalkType, tap the three-dot menu and choose "Allow restricted settings".
+open Settings > Apps > GodSpeak, tap the three-dot menu and choose "Allow restricted settings".
 
 The release build is signed with a debug key. To install a build you compiled yourself over it,
 uninstall the release build first.
@@ -46,7 +45,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## First-time setup
 
-In the app: allow the microphone, turn on "TalkType dictation bubble" under
+In the app: allow the microphone, turn on "GodSpeak floating button" under
 Settings > Accessibility > Installed apps, and download a model (or add an API key and pick Cloud).
 Reinstalling can switch the accessibility toggle off; turn it back on if the bubble disappears.
 

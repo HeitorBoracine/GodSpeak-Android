@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">GodSpeak</string>
+    <string name="service_label">Botão flutuante do GodSpeak</string>
+    <string name="service_description">Mostra um botão flutuante de microfone sempre que o teclado está aberto. Toque nele para ditar; o GodSpeak transcreve a sua fala e digita o texto no campo em que você está. Ele lê o campo de texto em foco apenas para inserir o texto no cursor.</string>
+</resources>

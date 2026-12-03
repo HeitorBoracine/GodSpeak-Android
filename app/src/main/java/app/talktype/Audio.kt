@@ -1,7 +1,12 @@
 package app.talktype
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import java.io.ByteArrayOutputStream
@@ -21,34 +26,55 @@ class AudioRecorder {
 
     val isRecording get() = running
 
-    /** Starts capturing. [onLevel] gets a 0..1 loudness value per buffer (called off the main thread). */
+    /** True se o microfone pedido não abriu e a gravação caiu no microfone padrão do celular. */
+    @Volatile var fellBack = false
+        private set
+
+    /** Abre e liga o microfone ([device] null = o padrão do celular). Devolve null se não deu certo. */
     @SuppressLint("MissingPermission") // caller checks RECORD_AUDIO
-    fun start(maxSeconds: Int, onLevel: (Float) -> Unit, onLimit: () -> Unit): Boolean {
-        if (running) return true
+    private fun open(device: AudioDeviceInfo?): AudioRecord? {
         val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        if (minBuf <= 0) return false
+        if (minBuf <= 0) return null
+        // Microfone de fone Bluetooth só é roteado pela fonte "comunicação de voz".
+        val source = if (device != null && Mics.isBluetooth(device)) MediaRecorder.AudioSource.VOICE_COMMUNICATION
+        else MediaRecorder.AudioSource.VOICE_RECOGNITION
         val rec = try {
             AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
+                source, SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, SAMPLE_RATE),
             )
         } catch (e: Exception) {
-            return false
+            return null
         }
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             rec.release()
-            return false
+            return null
+        }
+        if (device != null && !rec.setPreferredDevice(device)) {
+            rec.release()
+            return null
         }
         try {
             rec.startRecording()
         } catch (e: Exception) {
             rec.release()
-            return false
+            return null
         }
         if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
             rec.release()
-            return false
+            return null
         }
+        return rec
+    }
+
+    /**
+     * Starts capturing. [onLevel] gets a 0..1 loudness value per buffer (called off the main thread).
+     * Se [device] não abrir, grava com o microfone padrão do celular ([fellBack]).
+     */
+    fun start(maxSeconds: Int, onLevel: (Float) -> Unit, onLimit: () -> Unit, device: AudioDeviceInfo? = null): Boolean {
+        if (running) return true
+        fellBack = false
+        val rec = open(device) ?: (if (device != null) open(null)?.also { fellBack = true } else null) ?: return false
         synchronized(chunks) { chunks.clear() }
         record = rec
         running = true
@@ -68,11 +94,12 @@ class AudioRecorder {
                     break
                 }
             }
-        }, "talktype-rec").also { it.start() }
+        }, "godspeak-rec").also { it.start() }
         return true
     }
 
     /** Stops capturing and returns everything recorded since [start]. */
+    @Synchronized
     fun stop(): ShortArray {
         running = false
         thread?.join(1000)
@@ -92,6 +119,40 @@ class AudioRecorder {
             chunks.clear()
             return out
         }
+    }
+}
+
+/**
+ * Pausa a música e os vídeos enquanto grava: pede o foco de áudio e os players que respeitam isso
+ * pausam sozinhos. Soltar o foco faz eles voltarem.
+ */
+object MusicPause {
+    private var request: AudioFocusRequest? = null
+
+    fun hold(ctx: Context) {
+        if (!Prefs.pauseMusic || request != null) return
+        runCatching {
+            val am = ctx.getSystemService(AudioManager::class.java)
+            // Só pausa se algo está tocando de verdade. Pedir o foco com tudo parado faz o player
+            // "retomar" quando o foco volta, e aí o áudio que você tinha pausado toca sozinho.
+            if (!am.isMusicActive) return
+            val r = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+                .setOnAudioFocusChangeListener { }
+                .build()
+            if (am.requestAudioFocus(r) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) request = r
+        }
+    }
+
+    fun release(ctx: Context) {
+        val r = request ?: return
+        request = null
+        runCatching { ctx.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(r) }
     }
 }
 

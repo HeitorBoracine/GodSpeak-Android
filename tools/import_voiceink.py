@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Copy VoiceInk's dictionary (word replacements + vocabulary) from this Mac into TalkType on the phone.
+"""Copy VoiceInk's dictionary (word replacements + vocabulary) from this Mac into GodSpeak on the phone.
 
-Reads a temporary copy of VoiceInk's database, so VoiceInk itself is never modified. Existing TalkType
+Reads a temporary copy of VoiceInk's database, so VoiceInk itself is never modified. Existing GodSpeak
 entries are kept; only new ones are added. Needs the phone connected over USB with a debug build of
-TalkType installed. TalkType merges the file the next time its process starts (after a reboot or an
+GodSpeak installed. GodSpeak merges the file the next time its process starts (after a reboot or an
 update); pass --apk to reinstall a build, which restarts it immediately.
 """
 import argparse
@@ -39,7 +39,7 @@ def read_voiceink():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--apk", help="reinstall this APK afterwards so TalkType restarts and imports right away")
+    ap.add_argument("--apk", help="reinstall this APK afterwards so GodSpeak restarts and imports right away")
     args = ap.parse_args()
 
     data = read_voiceink()
@@ -49,10 +49,10 @@ def main():
         input=json.dumps(data).encode(),
     )
     if push.returncode != 0:
-        sys.exit("could not write to the phone - is it connected with TalkType installed?")
+        sys.exit("could not write to the phone - is it connected with GodSpeak installed?")
     if args.apk:
         subprocess.run([str(ADB), "install", "-r", args.apk], check=True)
-    print("Sent. TalkType merges it the next time it starts.")
+    print("Sent. GodSpeak merges it the next time it starts.")
 
 
 if __name__ == "__main__":
