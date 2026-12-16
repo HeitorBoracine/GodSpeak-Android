@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
         <intent>
@@ -45,6 +46,9 @@
             </intent-filter>
         </activity>
 
+
+        <!-- Resultado da instalação de uma atualização baixada pelo app. -->
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
 
         <!-- Para compartilhar o áudio de um ditado guardado. -->
         <provider

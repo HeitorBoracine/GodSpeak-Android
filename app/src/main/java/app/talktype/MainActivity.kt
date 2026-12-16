@@ -353,11 +353,12 @@ private fun App() {
                     )
                 },
                 actions = {
-                    OutlinedButton(
-                        onClick = { langDialog = true },
-                        modifier = Modifier.padding(end = 12.dp).height(32.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    ) { Text(if (AppLang.isPt) "PT" else "EN", style = MaterialTheme.typography.labelLarge) }
+                    androidx.compose.material3.IconButton(onClick = { langDialog = true }) {
+                        androidx.compose.material3.Icon(
+                            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_settings),
+                            contentDescription = tr("Configurações", "Settings"),
+                        )
+                    }
                 },
             )
         },
@@ -424,7 +425,7 @@ private fun App() {
             }
         }
     }
-    if (langDialog) AppLanguageDialog { langDialog = false }
+    if (langDialog) SettingsDialog { langDialog = false }
 }
 
 private const val TAB_DICTATION = 0
@@ -439,16 +440,67 @@ private fun micPermissions(): Array<String> {
     return wanted.toTypedArray()
 }
 
-/** Troca do idioma do app (a tela do topo): fica fora das abas porque vale para o app inteiro. */
+private sealed interface UpdateState {
+    object Idle : UpdateState
+    object Checking : UpdateState
+    object UpToDate : UpdateState
+    data class Available(val release: Updater.Release) : UpdateState
+    data class Downloading(val percent: Int) : UpdateState
+    object NeedPermission : UpdateState
+    object Installing : UpdateState
+    data class Failed(val message: String) : UpdateState
+}
+
+/** Configurações do app (a engrenagem do topo): idioma, versão e atualização. Valem para o app inteiro, por isso ficam fora das abas. */
 @Composable
-private fun AppLanguageDialog(onClose: () -> Unit) {
+private fun SettingsDialog(onClose: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var appLang by remember { mutableStateOf(Prefs.appLanguage) }
+    var update by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
+    val current = remember { Updater.currentVersion(ctx) }
+
+    fun check() {
+        update = UpdateState.Checking
+        scope.launch {
+            update = try {
+                val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Updater.latest() }
+                if (r != null && Updater.isNewer(r.version, current)) UpdateState.Available(r) else UpdateState.UpToDate
+            } catch (e: Exception) {
+                UpdateState.Failed(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    fun installNow(r: Updater.Release) {
+        if (!Updater.canInstall(ctx)) {
+            // O Android exige liberar, uma vez, "instalar apps desconhecidos" para o GodSpeak.
+            update = UpdateState.NeedPermission
+            ctx.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return
+        }
+        update = UpdateState.Downloading(0)
+        scope.launch {
+            update = try {
+                val apk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    Updater.download(ctx, r) { pct -> update = UpdateState.Downloading(pct) }
+                }
+                Updater.install(ctx, apk)
+                UpdateState.Installing
+            } catch (e: Exception) {
+                UpdateState.Failed(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(tr("Idioma do aplicativo", "App language")) },
+        title = { Text(tr("Configurações", "Settings")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(tr("Idioma do aplicativo", "App language"), style = MaterialTheme.typography.titleSmall)
                 listOf(AppLang.AUTO to tr("Automático", "Automatic"), AppLang.PT to "Português (Brasil)", AppLang.EN to "English").forEach { (id, name) ->
                     Row(
                         Modifier.fillMaxWidth().clickable {
@@ -467,6 +519,37 @@ private fun AppLanguageDialog(onClose: () -> Unit) {
                     }
                 }
                 Hint(tr("Automático segue o idioma do celular: português se for português, senão inglês.", "Automatic follows the phone language: Portuguese if the phone is in Portuguese, otherwise English."))
+
+                Spacer(Modifier.height(10.dp))
+                Text(tr("Versão", "Version"), style = MaterialTheme.typography.titleSmall)
+                Text(tr("Versão atual: $current", "Current version: $current"))
+                val st = update
+                val busy = st is UpdateState.Checking || st is UpdateState.Downloading || st is UpdateState.Installing
+                val label = when (st) {
+                    is UpdateState.Available -> tr("Baixar e instalar a ${st.release.version}", "Download and install ${st.release.version}")
+                    is UpdateState.Checking -> tr("Verificando…", "Checking…")
+                    is UpdateState.Downloading -> tr("Baixando… ${st.percent}%", "Downloading… ${st.percent}%")
+                    is UpdateState.Installing -> tr("Instalando…", "Installing…")
+                    else -> tr("Verificar atualizações", "Check for updates")
+                }
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = { if (st is UpdateState.Available) installNow(st.release) else check() },
+                ) { Text(label) }
+                if (st is UpdateState.Downloading) {
+                    androidx.compose.material3.LinearProgressIndicator(progress = { st.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                }
+                when (st) {
+                    is UpdateState.UpToDate -> Hint(tr("Você já está na versão mais recente.", "You are on the latest version."))
+                    is UpdateState.Available -> Hint(tr("Há uma versão nova: ${st.release.version}.", "A new version is available: ${st.release.version}."))
+                    is UpdateState.NeedPermission -> Hint(
+                        tr("Libere \"Permitir desta fonte\" para o GodSpeak na tela que abriu, volte e toque de novo.", "Turn on \"Allow from this source\" for GodSpeak in the screen that opened, come back and tap again."),
+                        warn = true,
+                    )
+                    is UpdateState.Installing -> Hint(tr("Confirme a instalação na janela do Android. O app reinicia ao terminar.", "Confirm the install in the Android window. The app restarts when it finishes."))
+                    is UpdateState.Failed -> Hint(tr("Não deu certo: ${st.message}", "Did not work: ${st.message}"), warn = true)
+                    else -> Unit
+                }
             }
         },
         confirmButton = { CloseButton(tr("Fechar", "Close")) { onClose() } },
