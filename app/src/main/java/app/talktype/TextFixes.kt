@@ -213,12 +213,27 @@ object ContextAdjust {
     ): Result {
         var body = text.trim()
         if (body.isEmpty()) return Result("", "")
-        if (!aiUsedContext) body = adjustCase(body, before, protectedTerms)
+        if (!aiUsedContext) {
+            body = adjustCase(body, before, protectedTerms)
+        } else if (atLineStart(before)) {
+            // A IA às vezes se confunde com a vírgula da linha de cima ("Boa tarde,") e começa em
+            // minúscula. Em começo de campo ou de linha a maiúscula é regra.
+            body = capitalizeLineStart(body)
+        }
         body = adjustTrailingPeriod(body, after)
         val lead = leadingSpacer(before, body)
         val trail = trailingSpacer(body, after)
         return Result(text = body, full = lead + body + trail, cursorOffset = lead.length + body.length)
     }
+
+    /** O cursor está no começo do campo ou de uma linha (só espaços antes dele)? */
+    private fun atLineStart(before: String): Boolean {
+        val trimmed = before.trimEnd(' ', '\t', '\u00A0')
+        return trimmed.isEmpty() || trimmed.last() == '\n' || trimmed.last() == '\r'
+    }
+
+    private fun capitalizeLineStart(text: String): String =
+        if (text.isNotEmpty() && text[0].isLowerCase() && !looksTechnicalStart(text)) text[0].uppercase() + text.substring(1) else text
 
     private fun adjustCase(text: String, before: String, protectedTerms: Set<String>): String {
         if (text.isEmpty()) return text

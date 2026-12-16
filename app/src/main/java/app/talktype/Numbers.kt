@@ -93,7 +93,7 @@ object Numbers {
             out.append(render(t, group))
             i = group.last().end
         }
-        return symbols(out.toString())
+        return NumbersPt.toDigits(symbols(out.toString()))
     }
 
     private const val AMOUNT = """(\d[\d,]*(?:\.\d+)?)"""

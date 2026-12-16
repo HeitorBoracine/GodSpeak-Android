@@ -92,4 +92,9 @@ class TextFixesTest {
         assertEquals(", tudo bem?", ContextAdjust.prepare(", tudo bem?", "Olá", "").full)
         assertEquals("hoje", ContextAdjust.prepare("Hoje", "guarda-", "").full)
     }
+
+    @Test fun newLineStartsWithCapitalEvenWhenAiChoseLowercase() {
+        assertEquals("Olá, tudo bem?", ContextAdjust.prepare("olá, tudo bem?", "Boa tarde,\n\n", "", true).full)
+        assertEquals(" olá, tudo bem?", ContextAdjust.prepare("olá, tudo bem?", "Boa tarde,", "", true).full)
+    }
 }

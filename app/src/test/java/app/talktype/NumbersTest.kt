@@ -82,4 +82,16 @@ class NumbersTest {
         check("a nice day", "a nice day")
         check("", "")
     }
+
+    @Test fun portuguese() {
+        check("tenho vinte e cinco anos", "tenho 25 anos")
+        check("cento e vinte", "120")
+        check("dois mil e quinhentos", "2500")
+        check("um milhão", "1000000")
+        check("três vírgula cinco", "3,5")
+        check("dez por cento", "10%")
+        check("vinte e um", "21")
+        check("um café e uma água", "um café e uma água")
+        check("eu e você", "eu e você")
+    }
 }

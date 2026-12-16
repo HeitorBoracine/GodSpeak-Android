@@ -370,7 +370,14 @@ object Pipeline {
         onCleanupStart()
         val hasCtx = !contextBefore.isNullOrBlank() || !contextAfter.isNullOrBlank()
         return try {
-            val cleaned = CloudClient.cleanup(text, handle, contextBefore, contextAfter).ifBlank { text }
+            // Se a IA devolver vazio, tenta mais uma vez; se vier vazio de novo, usa a transcrição original.
+            var cleaned = CloudClient.cleanup(text, handle, contextBefore, contextAfter)
+            if (cleaned.isBlank() && !handle.skipped) {
+                Log.w(TAG, "a IA devolveu texto vazio na limpeza, tentando de novo")
+                cleaned = CloudClient.cleanup(text, handle, contextBefore, contextAfter)
+                if (cleaned.isBlank()) Log.w(TAG, "a IA devolveu vazio de novo, usando a transcrição original")
+            }
+            if (cleaned.isBlank()) cleaned = text
             if (PerfLog.enabled) {
                 PerfLog.log("limpeza", "modelo=${Prefs.cleanupModel} app=$pkg ctx=$hasCtx mudou=${cleaned != text} entrada=\"$text\" saida=\"$cleaned\"")
             }
