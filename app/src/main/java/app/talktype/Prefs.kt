@@ -131,6 +131,8 @@ object Prefs {
         return if (cleanupMode == "only") pkg != null && pkg in marked else pkg == null || pkg !in marked
     }
     var cleanupModel by Str("cleanupModel", DEFAULT_CLEANUP_MODEL)
+    /** Se o modelo de limpeza bater o limite (ou estiver fora do ar), tenta os próximos da lista em vez de entregar o texto sem limpar. */
+    var cleanupFallback by Bool("cleanupFallback", true)
     var cleanupPrompt: String
         get() = sp.getString("cleanupPrompt", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_CLEANUP_PROMPT
         set(v) {

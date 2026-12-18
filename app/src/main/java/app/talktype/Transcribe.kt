@@ -178,7 +178,7 @@ object CloudClient {
             val body = r.body?.string().orEmpty()
             if (!r.isSuccessful) {
                 val msg = runCatching { JSONObject(body).getJSONObject("error").getString("message") }.getOrNull()
-                throw IOException(msg ?: "HTTP ${r.code}")
+                throw ApiException(r.code, msg ?: "HTTP ${r.code}")
             }
             return JSONObject(body)
         }
@@ -223,8 +223,18 @@ object CloudClient {
     /** Teste da limpeza: limpa uma frase de exemplo com a conta e o modelo configurados para a limpeza. */
     fun testCleanup(): String {
         if (Prefs.cleanupApiKey.isBlank()) throw IOException(tr("falta a chave de API da limpeza", "cleanup API key is missing"))
-        val out = cleanup("é tipo assim eu queria saber se voce vai hoje na festa né")
-        return tr("Resposta: \"$out\"", "Reply: \"$out\"")
+        val (out, model) = try {
+            cleanupWith("é tipo assim eu queria saber se voce vai hoje na festa né")
+        } catch (e: IOException) {
+            // O texto cru do provedor vem em inglês e longo; a tela mostra a explicação.
+            throw IOException(CleanupFallback.explain(e), e)
+        }
+        val selected = Prefs.cleanupModel.trim()
+        val via = if (model.equals(selected, ignoreCase = true)) "" else tr(
+            " (o modelo $selected está no limite; usei $model, o modelo reserva automático)",
+            " (model $selected is at its limit; used $model, the automatic reserve model)",
+        )
+        return tr("Resposta: \"$out\"$via", "Reply: \"$out\"$via")
     }
 
     /** [handle] deixa o usuário pular a limpeza no meio (a chamada é cancelada na hora). */
@@ -233,6 +243,42 @@ object CloudClient {
         handle: CleanupHandle? = null,
         contextBefore: String? = null,
         contextAfter: String? = null,
+    ): String = cleanupWith(text, handle, contextBefore, contextAfter).first
+
+    /**
+     * A limpeza com modelo reserva: tenta o modelo escolhido e, se ele bater o limite ou estiver fora do
+     * ar (e a opção estiver ligada), os próximos da lista. Devolve o texto e o modelo que respondeu.
+     */
+    fun cleanupWith(
+        text: String,
+        handle: CleanupHandle? = null,
+        contextBefore: String? = null,
+        contextAfter: String? = null,
+    ): Pair<String, String> {
+        val candidates = CleanupFallback.candidates(Prefs.cleanupModel.trim())
+        var first: ApiException? = null
+        for ((i, model) in candidates.withIndex()) {
+            try {
+                val out = cleanupOnce(text, handle, contextBefore, contextAfter, model)
+                if (i > 0) Log.i(TAG, "limpeza funcionou com o modelo reserva $model (escolhido: ${Prefs.cleanupModel})")
+                return out to model
+            } catch (e: ApiException) {
+                e.model = model
+                if (!CleanupFallback.shouldTryNext(e.code)) throw e
+                Log.w(TAG, "limpeza com o modelo $model falhou (HTTP ${e.code}); ${if (i + 1 < candidates.size) "tentando o próximo" else "sem mais modelos"}")
+                CleanupFallback.noteFailure(model, e)
+                if (first == null) first = e
+            }
+        }
+        throw if (candidates.size > 1) AllModelsFailedException(candidates.size) else first!!
+    }
+
+    private fun cleanupOnce(
+        text: String,
+        handle: CleanupHandle?,
+        contextBefore: String?,
+        contextAfter: String?,
+        model: String,
     ): String {
         var system = Prefs.cleanupPrompt.ifBlank { DEFAULT_CLEANUP_PROMPT }
         val before = contextBefore?.takeIf { it.isNotBlank() }?.takeLast(120)
@@ -251,7 +297,7 @@ object CloudClient {
             if (after != null) append("\n<context_after>").append(after).append("</context_after>")
         }
         val payload = JSONObject()
-            .put("model", Prefs.cleanupModel.trim())
+            .put("model", model)
             .put("temperature", 0)
             .put(
                 "messages",
@@ -260,7 +306,7 @@ object CloudClient {
                     .put(JSONObject().put("role", "user").put("content", userMsg)),
             )
         // gpt-oss models "think" before answering; cleanup doesn't need it and it costs latency.
-        if ("gpt-oss" in Prefs.cleanupModel) payload.put("reasoning_effort", "low")
+        if ("gpt-oss" in model) payload.put("reasoning_effort", "low")
         val body = payload.toString().toRequestBody("application/json".toMediaType())
         val client = http.newBuilder()
             .connectTimeout(CLEANUP_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -389,7 +435,10 @@ object Pipeline {
                 // O usuário tocou no balão: ele sabe o que fez, entra o texto transcrito sem aviso.
                 handle.skipped -> Output(text)
                 e is InterruptedIOException -> Output(text, tr("A limpeza com IA demorou demais, usei o texto sem limpar", "AI cleanup took too long, used the uncleaned text"))
-                else -> Output(text, tr("Falha na limpeza com IA: ${e.message}", "AI cleanup failed: ${e.message}"))
+                else -> {
+                    val why = CleanupFallback.explain(e)
+                    Output(text, tr("Falha na limpeza com IA: $why. Usei o texto sem limpar", "AI cleanup failed: $why. Used the uncleaned text"))
+                }
             }
         }
     }

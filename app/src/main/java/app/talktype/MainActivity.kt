@@ -1934,14 +1934,26 @@ private fun CloudTab(apiKey: String, onApiKey: (String) -> Unit, cleanup: Boolea
                 PrefField(
                     tr("Modelo de limpeza", "Cleanup model"), Prefs.cleanupModel, default = DEFAULT_CLEANUP_MODEL,
                     help = tr(
-                        "Nome do modelo de texto (IA) que faz a limpeza. O padrão é openai/gpt-oss-120b, do Groq.\n\nSe não souber o nome, use o botão \"Atualizar lista de modelos\" logo abaixo: ele pergunta à API quais modelos a sua conta oferece, e você escolhe um da lista. A API pode aposentar modelos com o tempo; se a limpeza começar a falhar, atualize a lista e escolha outro.\n\nO campo começa travado: toque no cadeado para editar.",
-                        "Name of the text model (AI) that does the cleanup. The default is openai/gpt-oss-120b, from Groq.\n\nIf you do not know the name, use the \"Refresh model list\" button just below: it asks the API which models your account offers, and you pick one from the list. APIs may retire models over time; if cleanup starts failing, refresh the list and pick another.\n\nThe field starts locked: tap the padlock to edit.",
+                        "Nome do modelo de texto (IA) que faz a limpeza. O padrão é openai/gpt-oss-120b, do Groq.\n\nSe o limite diário desse modelo acabar, a opção \"Tentar outros modelos se o limite acabar\" (logo abaixo) passa para os próximos sozinha.\n\nSe não souber o nome, use o botão \"Atualizar lista de modelos\" logo abaixo: ele pergunta à API quais modelos a sua conta oferece, e você escolhe um da lista. A API pode aposentar modelos com o tempo; se a limpeza começar a falhar, atualize a lista e escolha outro.\n\nO campo começa travado: toque no cadeado para editar.",
+                        "Name of the text model (AI) that does the cleanup. The default is openai/gpt-oss-120b, from Groq.\n\nIf this model's daily limit runs out, the \"Try other models when the limit is reached\" option (just below) moves on to the next ones automatically.\n\nIf you do not know the name, use the \"Refresh model list\" button just below: it asks the API which models your account offers, and you pick one from the list. APIs may retire models over time; if cleanup starts failing, refresh the list and pick another.\n\nThe field starts locked: tap the padlock to edit.",
                     ),
                 ) { Prefs.cleanupModel = it }
             }
             ModelRefresh(stt = false, base = { Prefs.cleanupBaseUrl }, key = { Prefs.cleanupApiKey }, current = { Prefs.cleanupModel }) {
                 Prefs.cleanupModel = it
                 cleanRev++
+            }
+            var fallback by remember { mutableStateOf(Prefs.cleanupFallback) }
+            SwitchRow(
+                tr("Tentar outros modelos se o limite acabar", "Try other models when the limit is reached"),
+                fallback,
+                tr(
+                    "Se o modelo de limpeza bater o limite do provedor (ou estiver fora do ar), o GodSpeak tenta sozinho os próximos modelos da lista, em ordem, antes de desistir. Só depois de tentar todos é que ele entrega o texto sem limpar e avisa o motivo.\n\nHoje a lista vale para a Groq, onde cada modelo tem a sua própria cota por dia: openai/gpt-oss-120b, qwen/qwen3.8-27b e openai/gpt-oss-20b.\n\nDesligue se preferir que, ao bater o limite, ele não tente mais nada.",
+                    "If the cleanup model hits the provider's limit (or is down), GodSpeak automatically tries the next models on the list, in order, before giving up. Only after trying them all does it hand over the uncleaned text and tell you why.\n\nFor now the list applies to Groq, where every model has its own daily quota: openai/gpt-oss-120b, qwen/qwen3.8-27b and openai/gpt-oss-20b.\n\nTurn this off if you would rather it try nothing else once the limit is hit.",
+                ),
+            ) {
+                fallback = it
+                Prefs.cleanupFallback = it
             }
             TestButton(tr("Testar limpeza", "Test cleanup")) { CloudClient.testCleanup() }
             HorizontalDivider()
